@@ -100,14 +100,14 @@ step, including runs with no new L4 observations. It contains the complete saved
 L4 period. `dry_run = TRUE` only previews this step; runs excluding L4 do not
 export. Use `export_ameriflux = FALSE` to disable it explicitly.
 The default export (`include_pi = TRUE`) includes unfilled observations,
-EC/LI-710 filled and EBR-corrected products, individual soil heat plates,
-unfilled `G`/`SG`, and final filled meteorology. An explicit allowlist
+EC/LI-710 filled products, individual soil heat plates,
+unfilled `G_1`/`SG`, and final filled meteorology. An explicit allowlist
 excludes intermediate calculations, internal QC/method codes, VBR/RE and
 instrument diagnostics. CS65x temperature/conductivity and 05103/LI-710
 meteorology use standard physical quantities with numeric sensor qualifiers.
 EC filled LE/H use `LE_F_1_1_1`/`H_F_1_1_1`; they retain L4 storage and MDS.
-Corrected EC/LI-710 products use `LE_CORR_...`/`H_CORR_...` labels.
-The network assigns `_PI`; submitted headers omit it. `_F` is allowed for tower-filled data; `_CORR` remains a custom EBC label for Data Team review. All tower products are placed after observation columns. L4 source names and values are unchanged.
+Energy-balance-corrected products remain in L4 and are excluded from AmeriFlux export.
+The network assigns `_PI`; submitted headers omit it. `_F` is allowed for tower-filled data; `_CORR` products are not submitted. All tower products are placed after observation columns. L4 source names and values are unchanged.
 The PI reports Data Team acceptance of these product types with submission comments;
 each export includes `submission_comments.txt` and column-level provenance.
 Base meteorology is from L1 QC before L2 filling. Bulk/tipping-bucket precipitation use
@@ -689,3 +689,20 @@ AmeriFlux exports PPFD_IN_F in the final tower-product block, with PPFD_IN as th
 separate unfilled observation. Reprocess L1 onward to apply the 80 W m-2 shadow
 threshold and populate historical filled PPFD; older snapshots get unknown (NA)
 new fields until reprocessed.
+
+
+For a quick Level 5 refresh without diagnostic PNG/HTML generation:
+
+```r
+source("R/run_level5_ameriflux.R")
+run_level5_ameriflux(base_dir = data_root, make_plots = FALSE)
+```
+
+This reads saved L4 and writes CSV/metadata only; it leaves existing figures intact.
+If L4 is stored under a custom output root, also supply `processed_dir = output_root`.
+For automatic Level 5 after L4, `ameriflux_plots = FALSE` skips only AmeriFlux plots,
+not L1-L4 scientific diagnostics. Aggregated exports are `G_1` (source `G_PI`,
+including storage, before gap filling) and `SG` (source `SG`). Individual
+`SG_i_j_k` columns are excluded even if present in the input L4.
+The current L1 drops logger `SG_1_1_1`--`SG_1_1_3`; Level 5 does not reconstruct them.
+

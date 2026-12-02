@@ -48,7 +48,7 @@ stopifnot(nrow(x)==4, x$TIMESTAMP_START[2]=='202402282330', x$TIMESTAMP_END[3]==
   x$RH_1_1_3[1]==20,x$SWC_1_1_1[1]==10,x$ALB[1]==20,
   abs(x$T_SONIC[1]-26.85)<1e-9,x$T_SONIC[2]==25,x$T_SONIC_SIGMA[1]==2,
   !'TS_1_1_1'%in%names(x),
-  all(c('G','SG','LE_F_1_1_1','LE_F_1_1_2') %in% names(x)),
+  all(c('G_1','SG','LE_F_1_1_1','LE_F_1_1_2') %in% names(x)),
   x$LE_F_1_1_1[2]==220, x$H_F_1_1_1[2]==40, !'FC_F' %in% names(x),
   is.na(x$LE_F_1_1_1[3]), !any(c('LE','H') %in% names(x)),
   x$LE_1_1_2[1]==90, x$H_1_1_2[4]==27,
@@ -59,7 +59,7 @@ stopifnot(nrow(x)==4, x$TIMESTAMP_START[2]=='202402282330', x$TIMESTAMP_END[3]==
   is.na(x$LE_1_1_2[2]), is.na(x$SW_IN[2]),
   any(p$audit$source=='TS_1_1_1' & p$audit$status=='omitted'))
 review <- amf_prepare(item, include_pi=TRUE)$data
-stopifnot(review$LE_F_1_1_1[2]==220, review$G[1]==13, review$VPD_F[1]==10)
+stopifnot(review$LE_F_1_1_1[2]==220, review$G_1[1]==13, review$VPD_F[1]==10)
 stopifnot(!anyDuplicated(names(review)),
   identical(amf_prepare(item, include_storage=FALSE)$data$LE_F_1_1_1, x$LE_F_1_1_1))
 no_ec_filled <- item
@@ -140,9 +140,9 @@ extended$data$WS_05103_mean<-2; extended$units$WS_05103_mean<-'m/s'
 extended$data$RH_710<-55; extended$units$RH_710<-'%'
 ep <- amf_prepare(extended)
 stopifnot(ep$data$G_1_1_1[1]==11, ep$data$G_1_1_2[2]==22,
- ep$data$G[1]==13,ep$data$SG[1]==3,
- ep$data$LE_CORR_1_1_1[2]==22,ep$data$LE_CORR_1_1_2[2]==22,
- ep$data$H_CORR_1_1_1[2]==22,ep$data$H_CORR_1_1_2[2]==22,
+ ep$data$G_1[1]==13,ep$data$SG[1]==3,
+ !any(grepl("CORR",names(ep$data))),
+ 
  ep$data$TS_1_1_4[1]==1,ep$data$TS_1_1_6[2]==2,
  ep$data$SECA_1_1_1[1]==1,ep$data$WS_1_1_2[1]==2,
  ep$data$TA_1_1_4[1]==1,ep$data$RH_1_1_4[1]==55,
@@ -159,10 +159,22 @@ cat('PASS: allowlist excludes intermediates; fixed sensor suffixes, tower produc
 stopifnot(!any(grepl("_PI($|_)", names(ep$data))),
  identical(ep$audit$target[ep$audit$status == "exported"], names(ep$data)[-(1:2)]),
  identical(ep$summary$variable, names(ep$data)[-(1:2)]),
- any(ep$audit$source == "G_PI" & ep$audit$target == "G"))
-tower <- names(ep$data) %in% c("G", "SG") | grepl("_(F|CORR)($|_)", names(ep$data))
+ any(ep$audit$source == "G_PI" & ep$audit$target == "G_1"))
+tower <- names(ep$data) %in% c("G_1", "SG") | grepl("_(F|CORR)($|_)", names(ep$data))
 stopifnot(!any(diff(as.integer(tower)) < 0))
 
 
 stopifnot(!'FC_F' %in% names(review), !'FC_F' %in% names(minimal), !any(p$audit$target == 'FC_F' & p$audit$status == 'exported'), identical(item$data$FC_PI_F, d$FC_PI_F))
+
+
+individual <- item
+for (v in c("SG_1_1_1","SG_1_1_2","SG_1_1_3")) {
+ individual$data[[v]] <- c(1,2,3)
+ individual$units[[v]] <- "W m-2"
+}
+si <- amf_prepare(individual)$data
+stopifnot(all(c("G_1","SG") %in% names(si)), !any(grepl("^SG_[0-9]+_[0-9]+_[0-9]+$",names(si))),
+ si$G_1[1] == 13, si$SG[1] == 3,
+ !any(c("G","SG_1") %in% names(si)), !any(grepl("CORR",names(si))))
+
 

@@ -93,8 +93,8 @@ amf_mapping <- function(columns) {
   for (v in c("FETCH_90", "FETCH_70")) add(v, unit = "m")
   for (v in c("LE_SSITC_TEST", "H_SSITC_TEST", "FC_SSITC_TEST", "TAU_SSITC_TEST"))
     add(v, target = if (v %in% c("LE_SSITC_TEST", "H_SSITC_TEST")) paste0(v, "_1_1_1") else v, unit = "1")
-  add("SG", "SG_PI", unit = "W m-2", note = "Soil heat storage above plates; G + SG gives surface calorimetric heat flux")
-  add("G_PI", "G_PI", "W m-2", "PI calorimetric surface soil heat flux, includes soil storage; do not add SG again")
+  add("SG", "SG_PI", unit = "W m-2", note = "L2 weighted above-plate soil heat storage; already included in exported G_1")
+  add("G_PI", "G_PI_1", "W m-2", "PI calorimetric surface soil heat flux, includes soil storage; do not add SG again")
   for (s in grep("^G_plate_[0-9]+_[0-9]+_[0-9]+$", columns, value = TRUE))
     add(s, sub("^G_plate_", "G_", s), "W m-2",
         "Individual L1 QAQC plate-depth soil heat flux; no above-plate storage addition or MDS filling; indices retained from source sensor")
@@ -216,21 +216,17 @@ amf_prepare <- function(item, flux_qc = "despike", include_storage = TRUE, local
   ec_filled <- c("LE_PI_F", "H_PI_F")
   # Keep filled and corrected estimates distinct from unfilled turbulent flux.
   pi_sources <- c("LE_PI_F", "H_PI_F", "NETRAD_PI_F", 
-                  "TA_PI_F", "RH_PI_F", "PA_PI_F", "VPD_PI_F", "SW_IN_PI_F", "LW_IN_PI_F", "P_PI_F",
-                  "LE_PI_CORR", "H_PI_CORR", "LE_710_PI_CORR", "H_710_PI_CORR")
+                  "TA_PI_F", "RH_PI_F", "PA_PI_F", "VPD_PI_F", "SW_IN_PI_F", "LW_IN_PI_F", "P_PI_F")
   pi_units <- c("W m-2", "W m-2", "W m-2",
-                "deg C", "%", "kPa", "hPa", "W m-2", "W m-2", "mm", "W m-2", "W m-2", "W m-2", "W m-2")
+                "deg C", "%", "kPa", "hPa", "W m-2", "W m-2", "mm")
   pi_targets <- c("LE_PI_F_1_1_1", "H_PI_F_1_1_1", "NETRAD_PI_F",
-                  "TA_PI_F", "RH_PI_F", "PA_PI_F", "VPD_PI_F", "SW_IN_PI_F", "LW_IN_PI_F", "P_PI_F_1_1_1",
-                  "LE_PI_CORR_1_1_1", "H_PI_CORR_1_1_1", "LE_PI_CORR_1_1_2", "H_PI_CORR_1_1_2")
+                  "TA_PI_F", "RH_PI_F", "PA_PI_F", "VPD_PI_F", "SW_IN_PI_F", "LW_IN_PI_F", "P_PI_F_1_1_1")
   # P_PI_F already has an explicit PI-labeled mapping above.
   pi_sources_keep <- pi_sources != "P_PI_F"
   for (j in which(pi_sources_keep & (include_pi | pi_sources %in% ec_filled) & pi_sources %in% names(x))) mapping <- rbind(mapping,
     data.frame(source = pi_sources[j], target = pi_targets[j], unit = pi_units[j],
-      note = if (grepl("710_PI_CORR", pi_sources[j]))
-        "L4 LI710 QAQC + MDS + energy-balance correction; no EC storage added; custom CORR label documented for submission"
-      else if (pi_sources[j] %in% c("LE_PI_F", "H_PI_F", "LE_PI_CORR", "H_PI_CORR"))
-        "L4 EC full QAQC + available storage (turbulent fallback when storage absent) + MDS; CORR additionally applies EBR correction. Do not add storage again."
+      note = if (pi_sources[j] %in% c("LE_PI_F", "H_PI_F"))
+        "L4 EC full QAQC + available storage (turbulent fallback when storage absent) + MDS. Do not add storage again."
       else if (pi_sources[j] == "NETRAD_PI_F")
         "L4 MDS-filled net radiation; separate from retained NETRAD observations"
       else "L2 variable-specific filled meteorology; separate from L1 QAQC observations; VPD derives from filled TA/RH"))
@@ -290,6 +286,7 @@ amf_prepare <- function(item, flux_qc = "despike", include_storage = TRUE, local
   for (v in setdiff(names(x), used)) record(v, "", input_unit(v), "", "not_mapped",
     "Not exported: text provenance, optional product disabled, or requires explicit mapping")
   audit$source_stage <- vapply(audit$source, function(v) {
+    if (grepl("^SG_[0-9]+_[0-9]+_[0-9]+$", v)) return("L1; retained in supplied L4")
     if (grepl("_MDS|_filtered|_strg_added|_CORR|^ET_|^VBR|^LE_RE|^EBR|^(LE|H|FC).*_PI_F",v)) return("L4")
     if (grepl("_PI_F|^G_PI$|^G_(plate$|plate_sun|plate_shade|sun|shade|calorimetric|leuning)|^SG",v)) return("L2 (L4 MDS for NETRAD_PI_F/G_PI_F)")
     if (grepl("_QC_|_SSITC_TEST|^LE$|^H$|^FC$|^TAU|^SLE$|^SH$|^SC$|rand_err|^FETCH|^USTAR|^ZL$|^MO_LENGTH|^T_SONIC|^CO2$|^H2O$|SIGMA|^WS$|^WD$|^WS_MAX$|^(LE|H)_710|^(diag|flow|tilt|data_qc)_710",v)) return("L3; storage additionally screened in L4")
@@ -342,13 +339,13 @@ amf_write <- function(prepared, site, output_dir) {
   write.csv(prepared$summary, file.path(staged, "metadata", "coverage.csv"), row.names = FALSE)
   comments <- c("AMERIFLUX SUBMISSION COMMENTS",
     "Curated observations plus explicitly requested tower-team final products; see metadata/variable_mapping.csv for every source and unit.",
-    "The network assigns _PI; submitted headers omit it. _F denotes tower gap filling. CORR is a custom tower EBC label for Data Team review, not a standardized qualifier. Tower products follow all observation columns.",
+    "The network assigns _PI; submitted headers omit it. _F denotes tower gap filling. Energy-balance-corrected CORR products are excluded from this export. Tower products follow all observation columns.",
     "TIMESTAMP_START/END: local standard time, no DST; 30-minute intervals. Use registered site ID in final upload filename.",
     "EC LE/H: _1_1_1; collocated equal-height LI710 LE/H: _1_1_2. Base EC applies despike/physical range only; fetch is a separate flag; no storage addition. Base LI710 uses L4 unfilled QC results.",
     "LE_F/H_F: existing final MDS-filled series. EC filled products include available storage; LI710 does not. Never add storage again.",
     "FC_F is excluded because L4 FC_PI_F does not use the standard ustar-filtered carbon-flux filling workflow. Observed FC and separate SC remain available.",
-    "LE_CORR/H_CORR: existing filled and energy-balance-corrected series, separately indexed for EC and LI710. CORR denotes tower correction, not ONEFlux processing.",
-    "G_i_j_k: individual plates. G: unfilled selected L2 surface heat flux including soil storage. SG: weighted L2 above-plate storage. Never add SG to G again. No sun/shade or alternative method components exported.",
+    "Energy-balance-corrected LE/H remain in L4 only; no CORR columns are submitted.",
+    "G_i_j_k: individual plates. G_1: unfilled selected L2 surface heat flux including soil storage. SG: weighted L2 above-plate storage. Never add SG to G_1 again. Individual SG_i_j_k are not exported. No sun/shade or alternative method components exported.",
     "P_1_1_1: bulk; P_1_1_2: tipping bucket; P_F_1_1_1: L2 selected and filled precipitation, including zero fallback.",
     "Meteorological observations precede filling; *_F are final filled products. NETRAD_F includes L4 MDS filling.",
     "CS65x temperature uses TS_1_1_4 through TS_1_1_6; conductivity uses SECA_1_1_1 through SECA_1_1_3. LI710 TA/RH use replicate 4 and PA replicate 2. 05103 wind uses replicate 2. Confirm positional indices against site sensor metadata.",
@@ -363,3 +360,4 @@ amf_write <- function(prepared, site, output_dir) {
   if (!file.rename(staged, destination)) stop("Could not publish export directory.")
   file.path(destination, paste0(stem, ".csv"))
 }
+

@@ -1,8 +1,8 @@
 # Level 5: curated AmeriFlux submission export
 
-Observation columns come first, grouped by physical-variable family with numeric sensor indices sorted numerically. All tower products follow: filled and corrected fluxes, filled meteorology, and calculated G/SG. CSV, variable_mapping.csv, coverage.csv and HTML diagnostics share this order.
+Observation columns come first, grouped by physical-variable family with numeric sensor indices sorted numerically. All tower products follow: filled fluxes, filled meteorology, and calculated G_1/SG. CSV, variable_mapping.csv, coverage.csv and HTML diagnostics share this order.
 
-Submitted headers omit `_PI`, which is assigned by the network. `_F` denotes gap-filled data. `_CORR` is retained as a custom tower energy-balance correction label for Data Team review, not a standardized qualifier. The PI reports acceptance of these product types with comments. L4 source names and values are unchanged; the mapping records the original source names. `include_pi` retains its existing option name for compatibility.
+Submitted headers omit `_PI`, which is assigned by the network. `_F` denotes gap-filled data. Energy-balance-corrected `_CORR` products are excluded from the submission and remain in L4. L4 source names and values are unchanged; the mapping records the original source names. `include_pi` retains its existing option name for compatibility.
 
 `run_pipeline()` exports the complete saved L4 after the L4 stage, even when no new rows are pending. `export_ameriflux = FALSE` skips this. To regenerate only L5:
 
@@ -17,14 +17,12 @@ files <- run_level5_ameriflux(base_dir = data_root)
 | LE_1_1_2, H_1_1_2 | LE_710_filtered, H_710_filtered; L3 diagnostic, despike, long-run and flow QC applied in L4 |
 | LE_F_1_1_1, H_F_1_1_1 | Final L4 filled EC energy fluxes; includes available storage |
 | LE_F_1_1_2, H_F_1_1_2 | Final L4 filled LI-710 products; no EC storage addition |
-| LE_CORR_1_1_1, H_CORR_1_1_1 | Final EC filled and EBR-corrected products |
-| LE_CORR_1_1_2, H_CORR_1_1_2 | Final LI-710 filled and EBR-corrected products |
-| FETCH_FILTER | EDVG/ERVA only; L3 footprint flag, 0 discard / 1 keep / NA unassessed. Base EC flux is not fetch-filtered; PI F/CORR retain filtering |
+| FETCH_FILTER | EDVG/ERVA only; L3 footprint flag, 0 discard / 1 keep / NA unassessed. Base EC flux is not fetch-filtered; filled products retain filtering |
 | SLE_1_1_1, SH_1_1_1, SC | Separate storage estimates; never add again to filled fluxes |
 | LE_SSITC_TEST_1_1_1, H_SSITC_TEST_1_1_1, FC_SSITC_TEST, TAU_SSITC_TEST | Standard SSITC tests, separate from flux masks |
 | G_1_1_1, G_1_1_2, ... | Individual L1 QAQC heat-flux plates; source suffix retained |
-| G | L2 G_PI before gap filling; selected surface estimate including above-plate storage |
-| SG | L2 weighted SG; do not add again to G_PI |
+| G_1 | L2 G_PI before gap filling; selected surface estimate including above-plate storage |
+| SG | L2 weighted SG; already included in G_1; do not add again |
 | TS_1_1_4 through TS_1_1_6 | TS_CS65X_1_1_1 through TS_CS65X_1_1_3; CS65x source recorded in metadata |
 | SECA_1_1_1 through SECA_1_1_3 | cs65x_ec_1_1_1 through cs65x_ec_1_1_3; apparent soil conductivity, dS m-1 |
 | WS_1_1_1, WD_1_1_1, WS_MAX_1_1_1 | EC wind quantities |
@@ -112,4 +110,18 @@ The internal filling-method column is not submitted. Filled PPFD is included in
 the final tower-product block and its per-variable diagnostics.
 
 FC_F is excluded from the submission because the L4 carbon-flux filling does not use the standard ustar-filtered workflow. FC_PI_F remains unchanged in L4; observed FC and separate SC remain in the export.
+
+
+Individual `SG_i_j_k` columns are excluded; only aggregated `SG` is exported. Current L1 drops the logger SG_1_1_1--SG_1_1_3, so they will not
+appear in exports generated from those products. Level 5 does not reconstruct them.
+
+Quick refresh without plots (existing plots are left intact):
+
+```r
+source("R/run_level5_ameriflux.R")
+run_level5_ameriflux(base_dir = data_root, make_plots = FALSE)
+```
+
+For custom L4 locations add `processed_dir = output_root`. In `run_pipeline`,
+`ameriflux_plots = FALSE` disables only the Level 5 diagnostics.
 
